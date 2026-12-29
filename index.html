@@ -33,6 +33,10 @@
   #inp { flex:1; border:2px solid #cfdcd2; border-radius:12px; padding:12px 14px; font-size:15px; outline:none; }
   #inp:focus { border-color:var(--green2); }
   #inputRow button { background:var(--green2); color:#fff; border:none; border-radius:12px; padding:0 20px; font-size:15px; font-weight:700; cursor:pointer; }
+  details.shop { margin-top:8px; font-size:12px; }
+  details.shop summary { cursor:pointer; color:var(--sprout); font-weight:700; }
+  details.shop .shopinfo { margin-top:8px; background:rgba(255,255,255,.1); border-radius:10px; padding:10px 12px; line-height:1.6; color:#fff; }
+  details.shop .shopinfo a { color:var(--sprout); font-weight:700; }
   footer { text-align:center; font-size:12px; color:var(--muted); padding:8px; border-top:1px solid #e5ece6; }
   footer b { color:var(--green); }
 </style>
@@ -42,6 +46,18 @@
   <header>
     <b>TOWN <span>CART</span></b>
     <div>Fresh produce, delivered every Sunday</div>
+    <details class="shop">
+      <summary>Shop details</summary>
+      <div class="shopinfo">
+        <b>M/S Town Cart</b> (Prop. Shazia Wali)<br>
+        Upper Humhama Sheikh Pora, Budgam, Badgam, J&amp;K 191111<br>
+        <b>Call / WhatsApp:</b> <a href="tel:+918899214114">8899214114</a><br>
+        <b>Delivery:</b> Every Sunday, 8–11 AM and 5–8 PM<br>
+        <b>Payment:</b> Online or cash on delivery<br>
+        <b>FSSAI Ref. No.:</b> 20260919109097339 (State Licence, J&amp;K)<br>
+        <b>FSSAI Helpdesk:</b> 1800110100
+      </div>
+    </details>
   </header>
 
   <div id="chat"></div>
@@ -50,7 +66,7 @@
     <input id="inp" autocomplete="off">
     <button type="submit">Send</button>
   </form>
-  <footer>Enquiries: <b>8899214114</b></footer>
+  <footer>Town Cart · Budgam · Enquiries: <b>8899214114</b></footer>
 </div>
 
 <script>
@@ -59,7 +75,9 @@ const CFG = {
   phone: "8899214114",
   waNumber: "918899214114",
   slots: ["Sunday Morning (8–11 AM)", "Sunday Evening (5–8 PM)"],
-  payments: ["Pay Online", "Cash on Delivery"]
+  payments: ["Pay Online", "Cash on Delivery"],
+  // Message shown for a category that has no items yet. Change the text between the quotes.
+  comingSoon: "Items for this category are coming soon. For now, please call"
 };
 
 // ===== Products =====
@@ -74,6 +92,12 @@ const CATS = {
   health:  { title: "💪 Health Packs", unit: "pack", items: ["Juice Pack", "Immunity Pack", "Diabetic-Friendly Pack", "Kids Snack Pack"] },
   family:  { title: "👨‍👩‍👧 Family Packs", unit: "pack", items: ["Small Family Box", "Medium Family Box", "Large Family Box"] }
 };
+
+// ===== Temporarily unavailable items =====
+// Type the exact item names inside the brackets, in quotes, separated by commas.
+// Example: const OUT_OF_STOCK = ["Mulberry", "Strawberry"];
+// Items in this list are hidden from customers. Empty the list to show them again.
+const OUT_OF_STOCK = [];
 
 // ===== State =====
 const KEY = "townCartCustomers";
@@ -218,14 +242,22 @@ function register() {
 
 // ===== Step 2: Order =====
 function startOrder() {
-  const buttons = Object.entries(CATS).map(([k, c]) => ({ label: c.title, fn: () => showItems(k) }));
+  const buttons = Object.entries(CATS)
+    .map(([k, c]) => ({ label: c.title, fn: () => showItems(k) }));
   if (cart.length) buttons.push({ label: `Review & checkout (${cart.length} items)`, fn: checkout, primary: true, wide: true });
   say("What would you like to order? Choose a category.", buttons);
 }
 
 function showItems(k) {
   const c = CATS[k];
-  const buttons = c.items.map((name, i) => ({ label: name, fn: () => pickQty(k, i) }));
+  if (!c.items.some(n => !OUT_OF_STOCK.includes(n))) {
+    say(`<b>${c.title}</b><br>${CFG.comingSoon} <b>${CFG.phone}</b>`,
+        [{ label: "⬅ Back to categories", fn: startOrder, wide: true }]);
+    return;
+  }
+  const buttons = c.items
+    .filter(name => !OUT_OF_STOCK.includes(name))
+    .map(name => ({ label: name, fn: () => pickQty(k, c.items.indexOf(name)) }));
   buttons.push({ label: "⬅ Back to categories", fn: startOrder, wide: true });
   say(`<b>${c.title}</b><br>Choose an item:`, buttons);
 }
@@ -288,8 +320,66 @@ function placed(orderId) {
   ]);
 }
 
-// Begin
-start();
+// ===== Product list from a Google Sheet (optional, no coding needed to edit) =====
+// Paste the "Publish to web" CSV link of your sheet between the quotes below.
+// If it is left empty, the built-in list above is used.
+const PRODUCT_SHEET_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRMGTjbRvnmsb6jyPbTKyOiPrVoDlr4cc3fnSI0LHyId6rKgRn6RepytJguPA3lSIP7tPsgVpog7Qjs/pub?output=csv";
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; } else { quoted = false; }
+      } else { cell += ch; }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      row.push(cell); cell = "";
+    } else if (ch === "\n") {
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else if (ch !== "\r") {
+      cell += ch;
+    }
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+async function loadProducts() {
+  if (!PRODUCT_SHEET_CSV) return;
+  try {
+    const res = await fetch(PRODUCT_SHEET_CSV, { cache: "no-store" });
+    if (!res.ok) throw new Error("could not load sheet");
+    const rows = parseCSV(await res.text());
+    const header = rows.shift().map(h => h.trim().toLowerCase());
+    const col = name => header.indexOf(name);
+    const found = {};
+    rows.forEach(r => {
+      const category = (r[col("category")] || "").trim();
+      const item = (r[col("item")] || "").trim();
+      const unit = (r[col("unit")] || "kg").trim().toLowerCase();
+      const available = (r[col("available")] || "yes").trim().toLowerCase();
+      if (!category) return;
+      if (!found[category]) found[category] = { title: category, unit: unit === "pack" ? "pack" : "kg", items: [] };
+      if (item && available !== "no") found[category].items.push(item);
+    });
+    if (Object.keys(found).length) {
+      Object.keys(CATS).forEach(k => delete CATS[k]);
+      Object.assign(CATS, found);
+    }
+  } catch (e) {
+    // If the sheet cannot be read, keep the built-in list
+  }
+}
+
+// Begin: load the product list, then show the welcome message
+(async () => {
+  await loadProducts();
+  start();
+})();
 </script>
 </body>
 </html>
