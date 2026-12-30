@@ -45,17 +45,16 @@
 <div class="app">
   <header>
     <b>TOWN <span>CART</span></b>
-    <div>Fresh produce, delivered every Sunday</div>
+    <div>Fresh produce, delivered to your door</div>
     <details class="shop">
       <summary>Shop details</summary>
       <div class="shopinfo">
-        <b>M/S Town Cart</b> (Prop. Shazia Wali)<br>
+        <b>M/S Town Cart</b><br>
         Upper Humhama Sheikh Pora, Budgam, Badgam, J&amp;K 191111<br>
         <b>Call / WhatsApp:</b> <a href="tel:+918899214114">8899214114</a><br>
-        <b>Delivery:</b> Every Sunday, 8–11 AM and 5–8 PM<br>
+        <b>Delivery:</b> Weekday-wise, by area<br>
         <b>Payment:</b> Online or cash on delivery<br>
-        <b>FSSAI Ref. No.:</b> 20260919109097339 (State Licence, J&amp;K)<br>
-        <b>FSSAI Helpdesk:</b> 1800110100
+        <b>FSSAI Ref. No.:</b> 20260919109097339<br>
       </div>
     </details>
   </header>
@@ -66,7 +65,7 @@
     <input id="inp" autocomplete="off">
     <button type="submit">Send</button>
   </form>
-  <footer>Town Cart · Budgam · Enquiries: <b>8899214114</b></footer>
+  <footer>Town Cart · Enquiries: <b>8899214114</b></footer>
 </div>
 
 <script>
@@ -74,7 +73,7 @@
 const CFG = {
   phone: "8899214114",
   waNumber: "918899214114",
-  slots: ["Sunday Morning (8–11 AM)", "Sunday Evening (5–8 PM)"],
+  slots: ["Morning", "Evening"],
   payments: ["Pay Online", "Cash on Delivery"],
   // Message shown for a category that has no items yet. Change the text between the quotes.
   comingSoon: "Items for this category are coming soon. For now, please call"
@@ -87,10 +86,6 @@ const CATS = {
   leafy:   { title: "🥬 Leafy Greens", unit: "kg", items: ["Spinach (Palak)", "Methi (Fenugreek)", "Haak (Mustard Greens)", "Coriander & Mint", "Lettuce", "Cabbage"] },
   root:    { title: "🥕 Root Vegetables", unit: "kg", items: ["Carrot", "Beetroot", "Radish", "Turnip (Shalgam)", "Potato", "Onion"] },
   daily:   { title: "🍅 Daily Vegetables", unit: "kg", items: ["Tomato", "Cucumber", "Capsicum", "Brinjal", "Cauliflower", "Green Beans"] },
-  bakery:  { title: "🍞 Bakery & Bread", unit: "pack", items: ["White Bread (Loaf)", "Brown Bread (Loaf)", "Multigrain Bread", "Pav (Buns)", "Rusk", "Bun Maska", "Kulcha"] },
-  confect: { title: "🍫 Chocolates & Sweets", unit: "pack", items: ["Dark Chocolate Bar", "Milk Chocolate Bar", "Chocolate Truffles", "Assorted Candy", "Toffee", "Chocolate Biscuits"] },
-  health:  { title: "💪 Health Packs", unit: "pack", items: ["Juice Pack", "Immunity Pack", "Diabetic-Friendly Pack", "Kids Snack Pack"] },
-  family:  { title: "👨‍👩‍👧 Family Packs", unit: "pack", items: ["Small Family Box", "Medium Family Box", "Large Family Box"] }
 };
 
 // ===== Temporarily unavailable items =====
@@ -181,7 +176,7 @@ document.getElementById("inputRow").addEventListener("submit", e => {
 
 // ===== Step 1: Start =====
 function start() {
-  say("👋 <b>Welcome to Town Cart!</b><br>Fresh fruits, vegetables, bakery and chocolates, delivered every Sunday.<br><br>Are you already registered with us?", [
+  say("👋 <b>Welcome to Town Cart!</b><br>Fresh fruits and vegetables, delivered to your door.<br><br>Are you already registered with us?", [
     { label: "Yes, I'm registered", fn: askNumber, primary: true },
     { label: "No, register me", fn: register }
   ]);
@@ -281,7 +276,7 @@ function addItem(k, i, q) {
 // ===== Step 3: Delivery and payment =====
 function checkout() {
   if (!cart.length) return startOrder();
-  say("When should we deliver? Deliveries are on <b>Sundays</b>.", CFG.slots.map(s => ({
+  say("When should we deliver?", CFG.slots.map(s => ({
     label: s, fn: () => { slot = s; askPayment(); }
   })));
 }
@@ -359,12 +354,14 @@ async function loadProducts() {
     const found = {};
     rows.forEach(r => {
       const category = (r[col("category")] || "").trim();
-      const item = (r[col("item")] || "").trim();
+      const itemIdx = col("items") >= 0 ? col("items") : col("item");
+      const itemText = (r[itemIdx] || "").trim();
+      const names = itemText.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
       const unit = (r[col("unit")] || "kg").trim().toLowerCase();
       const available = (r[col("available")] || "yes").trim().toLowerCase();
       if (!category) return;
       if (!found[category]) found[category] = { title: category, unit: unit === "pack" ? "pack" : "kg", items: [] };
-      if (item && available !== "no") found[category].items.push(item);
+      if (names.length && available !== "no") found[category].items.push(...names);
     });
     if (Object.keys(found).length) {
       Object.keys(CATS).forEach(k => delete CATS[k]);
